@@ -23,7 +23,11 @@ void exchange_color(vector<T>& value,vector<PrivateCards> range,int rank1,int ra
 #endif
     if(value.empty())return;
     vector<int> self_ind = vector<int>(value.size());
-    int privateint2ind[52 * 52 * 2] = {0};
+    // -1 marks combos whose suit-swapped twin isn't in the range. Those keep
+    // their value: under isomorphism the twin is missing only because it
+    // collides with the board, and the board is symmetric under the swap,
+    // so the combo itself is dead too.
+    vector<int> privateint2ind(52 * 52, -1);
     for(int i = 0;i < range.size();i ++){
         PrivateCards& pc = range[i];
         int card1 = pc.card1;
@@ -52,6 +56,7 @@ void exchange_color(vector<T>& value,vector<PrivateCards> range,int rank1,int ra
     for(int i = 0;i < range.size();i ++) {
         if(self_ind[i] == -1) continue;
         int ind = privateint2ind[self_ind[i]];
+        if(ind == -1) continue;
         //cout << range[i].toString() << " ";
         //cout << range[ind].toString() << endl;
         if(ind != i){

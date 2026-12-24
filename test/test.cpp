@@ -607,8 +607,9 @@ TEST(TestCase,test_poker_solver_disables_isomorphism_for_exact_combo){
 
     // player1's range has an exact combo (KhQh) with no KcQc/KdQd/KsQs
     // sibling -- isomorphism must be silently disabled for this solve even
-    // though use_isomorphism=true is requested below, or results would be
-    // corrupted the way test_exchange_color_corrupts_asymmetric_range shows.
+    // though use_isomorphism=true is requested below: KhQh would need the
+    // value of its missing KcQc sibling (see
+    // test_exchange_color_leaves_unpaired_combos_alone).
     ps->train(
             "AA,KK,QQ,JJ,TT,KhQh:1.0",
             "QQ,JJ,TT,99,88",
@@ -712,7 +713,7 @@ TEST(TestCase,test_converter_exact_combo_flags_isomorphism_unsafe){
 
     // An exact suited combo only ever produces the one suit-pair requested,
     // never its siblings in the other 3 suits -- this is the case that
-    // corrupts isomorphism (see test_exchange_color_corrupts_asymmetric_range).
+    // breaks isomorphism (see test_exchange_color_leaves_unpaired_combos_alone).
     has_exact_combo = false;
     PrivateRangeConverter::rangeStr2Cards("KK,KhQh:1.0", initialBoard, &has_exact_combo);
     EXPECT_TRUE(has_exact_combo);
@@ -725,12 +726,13 @@ TEST(TestCase,test_converter_exact_combo_flags_isomorphism_unsafe){
     EXPECT_TRUE(has_exact_combo);
 }
 
-// Demonstrates, against the real exchange_color() used by suit isomorphism
-// (src/solver/PCfrSolver.cpp, BestResponse.cpp), that it silently corrupts
-// results when a range contains an exact suited combo without its sibling
-// suits present -- confirming the concern raised in PR review
-// (github.com/bupticybee/TexasSolver/pull/227#issuecomment-4888657679).
-TEST(TestCase,test_exchange_color_corrupts_asymmetric_range){
+// exchange_color() (used by suit isomorphism in PCfrSolver.cpp and
+// BestResponse.cpp) swaps each combo's value with its suit-swapped sibling.
+// A combo without a sibling in the range must be left alone. It used to be
+// swapped with whatever combo was at index 0, which corrupted results when
+// a sibling was missing (raised in PR review,
+// github.com/bupticybee/TexasSolver/pull/227#issuecomment-4888657679).
+TEST(TestCase,test_exchange_color_leaves_unpaired_combos_alone){
     vector<int> initialBoard {
             Card::strCard2int("Ah"),
             Card::strCard2int("9h"),
@@ -763,11 +765,8 @@ TEST(TestCase,test_exchange_color_corrupts_asymmetric_range){
         EXPECT_EQ(value[iKcQc], before[iKhQh]);
     }
 
-    // Bug case: KhQh has NO KcQc sibling. There is nothing to swap with, so
-    // a hearts<->clubs exchange should be a no-op for this range. Instead,
-    // exchange_color's missing-entry lookup defaults to index 0 (privateint2ind
-    // is zero-initialized) and corrupts both KhQh and whatever unrelated hand
-    // sits at index 0.
+    // KhQh has NO KcQc sibling (and 2c3d has no 2h3d sibling), so there is
+    // nothing to swap with and a hearts<->clubs exchange must be a no-op.
     {
         string range = "2c3d,KhQh:1.0";
         vector<PrivateCards> combos = PrivateRangeConverter::rangeStr2Cards(range,initialBoard);
@@ -786,16 +785,14 @@ TEST(TestCase,test_exchange_color_corrupts_asymmetric_range){
         int rank_clubs = 0, rank_hearts = 2;
         exchange_color(value,combos,rank_clubs,rank_hearts);
 
-        // This documents the CURRENT (buggy) behavior of exchange_color on
-        // an asymmetric range: both values get corrupted rather than left
-        // alone. This is exactly why PokerSolver::train() must disable
-        // isomorphism whenever an exact combo is present (see
-        // test_poker_solver_disables_isomorphism_for_exact_combo above)
-        // instead of relying on exchange_color to handle it correctly.
-        EXPECT_NE(value[i2c3d], before[i2c3d]);
-        EXPECT_NE(value[iKhQh], before[iKhQh]);
-        EXPECT_EQ(value[i2c3d], before[iKhQh]);
-        EXPECT_EQ(value[iKhQh], before[i2c3d]);
+        // Leaving KhQh alone is still not the right value for a live combo
+        // under isomorphism (that would be KcQc's), which is why
+        // PokerSolver::train() disables isomorphism whenever an exact combo
+        // is present (see test_poker_solver_disables_isomorphism_for_exact_combo).
+        // Under isomorphism, a sibling is otherwise only missing when it
+        // collides with the board, and then the combo itself is dead too.
+        EXPECT_EQ(value[i2c3d], before[i2c3d]);
+        EXPECT_EQ(value[iKhQh], before[iKhQh]);
     }
 }
 

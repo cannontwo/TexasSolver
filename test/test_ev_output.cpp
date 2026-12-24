@@ -469,19 +469,16 @@ TEST(EvOutput, flop_root_keeps_evs_one_chance_card_deep) {
     checkFlopRoot(false, kCDHS);
 }
 
-// Known bug, not caused by the EV change: with isomorphism on, the turn EVs
-// for KdKc on Qc/Qd are wrong. On those turns the river-level isomorphism
-// swaps clubs and spades, but QcJc's sibling QsJs was dropped from the range
-// (it collides with the Qs on the flop). exchange_color() (tools/utils.h)
-// zero-initializes its index table, so QcJc gets swapped with whatever hand
-// is at index 0 (KdKc). PCfrSolver::chanceUtility does the same swap during
-// training, so turn strategies are affected too. Enable once fixed.
-TEST(EvOutput, DISABLED_flop_root_with_isomorphism) {
+// With isomorphism on, the river-level isomorphism on the Qc/Qd turns
+// swaps clubs and spades. QcJc's sibling QsJs isn't in the range (it
+// collides with the Qs on the flop), which used to make exchange_color()
+// swap QcJc with whatever hand was at index 0, giving KdKc wrong turn EVs.
+TEST(EvOutput, flop_root_with_isomorphism) {
     checkFlopRoot(true, kCDHS);
 }
 
 // With isomorphism and an h,s,d,c deck, this used to crash with bad_alloc
 // in BestResponse before training started.
-TEST(EvOutput, DISABLED_flop_root_with_isomorphism_hsdc) {
+TEST(EvOutput, flop_root_with_isomorphism_hsdc) {
     checkFlopRoot(true, kHSDC);
 }
