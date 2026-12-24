@@ -236,7 +236,7 @@ PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<
     int random_deal = 0;
     if(this->monteCarolAlg==MonteCarolAlg::PUBLIC) {
         if (this->round_deal[GameTreeNode::gameRound2int(node->getRound())] == -1) {
-            random_deal = random(1, possible_deals + 1 + 2);
+            random_deal = random(1, possible_deals + 1 + 4); // same bound as before possible_deals changed to - 4
             this->round_deal[GameTreeNode::gameRound2int(node->getRound())] = random_deal;
         } else {
             random_deal = this->round_deal[GameTreeNode::gameRound2int(node->getRound())];
