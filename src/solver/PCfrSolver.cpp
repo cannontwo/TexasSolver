@@ -425,7 +425,7 @@ PCfrSolver::actionUtility(int player, shared_ptr<ActionNode> node, const vector<
     }
 #endif
 
-    const vector<float> current_strategy = trainable->getcurrentStrategy();
+    const vector<float> current_strategy = this->ev_mode ? trainable->getAverageStrategy() : trainable->getcurrentStrategy();
 #ifdef DEBUG
     if (current_strategy.size() != actions.size() * node_player_private_cards.size()) {
         node->printHistory();
@@ -498,6 +498,27 @@ PCfrSolver::actionUtility(int player, shared_ptr<ActionNode> node, const vector<
         }
     }
 
+
+    if (this->ev_mode) {
+        // keep EVs up to one chance card after the root
+        if (player == node->getPlayer() && deal <= (int)this->deck.getCards().size()) {
+            const vector<PrivateCards>& opp = this->ranges[oppo];
+            float sum = 0; vector<float> by_card(52, 0);
+            for (size_t i = 0; i < opp.size(); i++) {
+                sum += reach_probs[i]; by_card[opp[i].card1] += reach_probs[i]; by_card[opp[i].card2] += reach_probs[i];
+            }
+            size_t n = node_player_private_cards.size();
+            trainable->evs.assign(actions.size() * n, -99999);
+            for (size_t i = 0; i < n; i++) {
+                const PrivateCards& h = node_player_private_cards[i];
+                int same = this->pcm.indPlayer2Player(player, oppo, i);
+                float w = sum - by_card[h.card1] - by_card[h.card2] + (same == -1 ? 0 : reach_probs[same]);
+                if (w <= sum * 1e-5 || Card::boardsHasIntercept(current_board, Card::boardInts2long(h.get_hands()))) continue;
+                for (size_t a = 0; a < actions.size(); a++) trainable->evs[a * n + i] = all_action_utility[a][i] / w;
+            }
+        }
+        return payoffs;
+    }
 
     if (player == node->getPlayer()) {
         for (int i = 0; i < node_player_private_cards.size(); i++) {
@@ -767,6 +788,10 @@ void PCfrSolver::train() {
             //begintime = timeSinceEpochMillisec();
         }
     }
+    this->ev_mode = true;
+    for(int player_id = 0;player_id < this->player_number;player_id ++)
+        cfr(player_id, this->tree->getRoot(), reach_probs[1 - player_id], this->iteration_number, this->initial_board_long,0);
+    this->ev_mode = false;
     if(!this->logfile.empty()) {
         fileWriter.flush();
         fileWriter.close();
@@ -861,6 +886,17 @@ void PCfrSolver::reConvertJson(const shared_ptr<GameTreeNode>& node,json& strate
 
             }
             PCfrSolver::filterColliding((*retval)["strategy"],current_board_long);
+            if(!trainable->evs.empty()) {
+                json ev_map; const vector<PrivateCards>& hands = this->ranges[one_node->getPlayer()];
+                for(size_t i = 0;i < hands.size();i ++) {
+                    vector<float> v;
+                    for(size_t a = 0;a < actions_str.size();a ++) v.push_back(trainable->evs[a * hands.size() + i]);
+                    ev_map[const_cast<PrivateCards&>(hands[i]).toString()] = v;
+                }
+                for(vector<int> one_exchange:exchange_color_list) this->exchangeRange(ev_map,one_exchange[0],one_exchange[1],one_node);
+                (*retval)["evs"]["strategy"] = ev_map;
+                PCfrSolver::filterColliding((*retval)["evs"],current_board_long);
+            }
         }
         (*retval)["node_type"] = "action_node";
 

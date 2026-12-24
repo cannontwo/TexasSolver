@@ -73,6 +73,7 @@ struct TaskParams{
 
 class PCfrSolver:public Solver {
 public:
+    bool ev_mode = false;
     PCfrSolver(shared_ptr<GameTree> tree,
             vector<PrivateCards> range1 ,
             vector<PrivateCards> range2,

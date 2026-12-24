@@ -21,6 +21,7 @@ public:
     virtual void copyStrategy(shared_ptr<Trainable> other_trainable) = 0;
     virtual json dump_strategy(bool with_state) = 0;
     virtual TrainableType get_type() = 0;
+    vector<float> evs; // per action * hand, chips relative to the start of the solve
 };
 
 
