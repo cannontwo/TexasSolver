@@ -109,7 +109,7 @@ add_library(TexasSolver
 target_link_libraries(TexasSolver fmt)
 #target_link_libraries(TexasSolver ${Boost_LIBRARIES})
 
-add_executable(test test/test.cpp)
+add_executable(test test/test.cpp test/test_ev_output.cpp)
 add_executable(console_solver src/console.cpp)
 target_link_libraries(test gtest TexasSolver)
 target_link_libraries(console_solver TexasSolver)
