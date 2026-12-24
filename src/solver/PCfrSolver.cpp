@@ -226,7 +226,7 @@ PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<
     int card_num = node->getCards().size();
     if(card_num % 4 != 0) throw runtime_error("card num cannot round 4");
     // 可能的发牌情况,2代表每个人的holecard是两张
-    int possible_deals = node->getCards().size() - Card::long2board(current_board).size() - 2;
+    int possible_deals = node->getCards().size() - Card::long2board(current_board).size() - 4; // both players hold two cards
     int oppo = 1 - player;
 
     //vector<float> chance_utility(reach_probs[player].size());
