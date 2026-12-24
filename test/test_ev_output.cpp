@@ -8,6 +8,7 @@
 //
 // Run from the build directory (paths are relative to ../resources).
 //
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -41,15 +42,18 @@ shared_ptr<Dic5Compairer> evCompairer() {
     return c;
 }
 
-// Suits must be in c,d,h,s order (as in CommandLineTool). The isomorphism
-// code in PCfrSolver::chanceUtility and BestResponse::chanceBestReponse
-// indexes results by position in the deck plus a suit offset computed in
-// Card's c,d,h,s numbering, so any other suit order gives wrong results
-// (or crashes) when isomorphism is on.
-Deck& fullDeck() {
-    static Deck d(vector<string>{"A","K","Q","J","T","9","8","7","6","5","4","3","2"},
-                  vector<string>{"c","d","h","s"});
-    return d;
+// The console solver lists suits as c,d,h,s; the Python binding and the
+// older tests use h,s,d,c. Results must not depend on the order.
+const string kCDHS = "c,d,h,s";
+const string kHSDC = "h,s,d,c";
+
+Deck& fullDeck(const string& suits = kCDHS) {
+    static map<string, Deck> decks;
+    auto it = decks.find(suits);
+    if (it == decks.end())
+        it = decks.emplace(suits, Deck(vector<string>{"A","K","Q","J","T","9","8","7","6","5","4","3","2"},
+                                       string_split(suits, ','))).first;
+    return it->second;
 }
 
 vector<int> parseBoard(const string& s) {
@@ -61,12 +65,12 @@ vector<int> parseBoard(const string& s) {
 uint64_t handLong(const PrivateCards& h) { return Card::boardInts2long(h.get_hands()); }
 
 // round: 1 = flop, 2 = turn, 3 = river
-shared_ptr<GameTree> buildTree(int round, bool with_bets) {
+shared_ptr<GameTree> buildTree(int round, bool with_bets, const string& suits = kCDHS) {
     StreetSetting none(vector<float>{}, vector<float>{}, vector<float>{}, false);
     StreetSetting bets(vector<float>{50, 100}, vector<float>{60}, vector<float>{}, true);
     const StreetSetting& s = with_bets ? bets : none;
     GameTreeBuildingSettings gtbs(s, s, s, s, s, s);
-    return make_shared<GameTree>(fullDeck(), kCommit, kCommit, round, 4, 0.5, 1,
+    return make_shared<GameTree>(fullDeck(suits), kCommit, kCommit, round, 4, 0.5, 1,
                                  kStack + kCommit, gtbs, 0.67);
 }
 
@@ -78,7 +82,8 @@ struct Solved {
 };
 
 Solved solve(shared_ptr<GameTree> tree, const string& range0, const string& range1,
-             const string& board, int iterations, bool iso, int threads) {
+             const string& board, int iterations, bool iso, int threads,
+             const string& suits = kCDHS) {
     Solved s;
     s.board = parseBoard(board);
     // Same filtering as PCfrSolver::noDuplicateRange, so indices line up
@@ -91,7 +96,7 @@ Solved solve(shared_ptr<GameTree> tree, const string& range0, const string& rang
         s.ranges.push_back(kept);
     }
     s.solver = make_shared<PCfrSolver>(
-            tree, s.ranges[0], s.ranges[1], s.board, evCompairer(), fullDeck(),
+            tree, s.ranges[0], s.ranges[1], s.board, evCompairer(), fullDeck(suits),
             iterations, false, /*print_interval*/ 100000, /*logfile*/ "", "discounted_cfr",
             Solver::MonteCarolAlg::NONE, /*warmup*/ -1, /*accuracy*/ 0, iso, threads);
     s.solver->train();
@@ -235,16 +240,28 @@ TEST(EvOutput, fully_blocked_hand_gets_sentinel) {
 // only right if the chance node divides by 44 (fixed) and not 46 (old).
 // Also checks every river subtree, i.e. one chance card below the root,
 // with and without suit isomorphism (clubs and diamonds are interchangeable
-// on this board).
+// on this board), and with both deck suit orders.
 // ---------------------------------------------------------------------------
-class EvOutputTurn : public ::testing::TestWithParam<bool> {};
+using IsoAndSuits = std::tuple<bool, string>;
+
+string isoAndSuitsName(const ::testing::TestParamInfo<IsoAndSuits>& i) {
+    string suits = std::get<1>(i.param);
+    suits.erase(std::remove(suits.begin(), suits.end(), ','), suits.end());
+    return string(std::get<0>(i.param) ? "iso_" : "no_iso_") + suits;
+}
+
+const auto kIsoAndSuits = ::testing::Values(IsoAndSuits{false, kCDHS}, IsoAndSuits{true, kCDHS},
+                                            IsoAndSuits{false, kHSDC}, IsoAndSuits{true, kHSDC});
+
+class EvOutputTurn : public ::testing::TestWithParam<IsoAndSuits> {};
 
 TEST_P(EvOutputTurn, turn_and_river_checkdown_match_brute_force) {
-    bool iso = GetParam();
-    Solved s = solve(buildTree(2, false),
+    bool iso = std::get<0>(GetParam());
+    const string& suits = std::get<1>(GetParam());
+    Solved s = solve(buildTree(2, false, suits),
                      "QQ:0.75,JJ,AK,KQs,98s,33",
                      "AA,KK:0.5,AQs,QJo:0.25,T9s,54s",
-                     "Qs,Jh,2h,3s", 1, iso, 4);
+                     "Qs,Jh,2h,3s", 1, iso, 4, suits);
     const json& root = s.dump;
     EXPECT_GT(expectCheckdownEvs(root, s, s.board, "turn root"), 20);
     EXPECT_GT(expectCheckdownEvs(child(root, "CHECK"), s, s.board, "turn after CHECK"), 20);
@@ -258,8 +275,7 @@ TEST_P(EvOutputTurn, turn_and_river_checkdown_match_brute_force) {
     }
 }
 
-INSTANTIATE_TEST_SUITE_P(Isomorphism, EvOutputTurn, ::testing::Values(false, true),
-                         [](const ::testing::TestParamInfo<bool>& i) { return i.param ? "iso" : "no_iso"; });
+INSTANTIATE_TEST_SUITE_P(Variants, EvOutputTurn, kIsoAndSuits, isoAndSuitsName);
 
 // ---------------------------------------------------------------------------
 // BestResponse has the same deal-count divisor. In a check-only game the
@@ -294,6 +310,39 @@ TEST(EvOutput, best_response_value_on_turn_matches_brute_force) {
         EXPECT_NEAR(got, expected, kTol) << "player " << p;
     }
 }
+
+// ---------------------------------------------------------------------------
+// Same check through the solver's own BestResponse, which it runs before
+// training and prints as "player N exploitability X". This one uses the
+// solver's isomorphism table, so it covers isomorphism and suit order.
+// ---------------------------------------------------------------------------
+class EvOutputBestResponse : public ::testing::TestWithParam<IsoAndSuits> {};
+
+TEST_P(EvOutputBestResponse, solver_best_response_on_turn_matches_brute_force) {
+    bool iso = std::get<0>(GetParam());
+    const string& suits = std::get<1>(GetParam());
+    testing::internal::CaptureStdout();
+    Solved s = solve(buildTree(2, false, suits), "QQ:0.75,JJ,AK,KQs,98s,33",
+                     "AA,KK:0.5,AQs,QJo:0.25,T9s,54s", "Qs,Jh,2h,3s", 1, iso, 4, suits);
+    string out = testing::internal::GetCapturedStdout();
+
+    for (int p = 0; p < 2; p++) {
+        string tag = "player " + to_string(p) + " exploitability ";
+        size_t pos = out.find(tag);
+        ASSERT_NE(pos, string::npos) << out;
+        float got = stof(out.substr(pos + tag.size()));
+        double num = 0, den = 0;
+        for (PrivateCards& h : s.ranges[p]) {
+            double ev, w;
+            if (!checkdownEv(h, s.ranges[1 - p], s.board, &ev, &w)) continue;
+            num += h.weight * w * ev;
+            den += h.weight * w;
+        }
+        EXPECT_NEAR(got, num / den, kTol) << "player " << p;
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(Variants, EvOutputBestResponse, kIsoAndSuits, isoAndSuitsName);
 
 // ---------------------------------------------------------------------------
 // River with bets and raises. These EVs depend on the strategy, so instead
@@ -396,8 +445,8 @@ TEST(EvOutput, river_with_bets_is_zero_sum_and_well_formed) {
 // chance card deep) and match brute force there, and are not computed for
 // river nodes (two chance cards deep).
 // ---------------------------------------------------------------------------
-static void checkFlopRoot(bool iso) {
-    Solved s = solve(buildTree(1, false), "AA,AKs,76s", "KK,QJs,98s", "Qs,Jh,2h", 1, iso, 4);
+static void checkFlopRoot(bool iso, const string& suits) {
+    Solved s = solve(buildTree(1, false, suits), "AA,AKs,76s", "KK,QJs,98s", "Qs,Jh,2h", 1, iso, 4, suits);
     auto turns = possibleDeals(child(child(s.dump, "CHECK"), "CHECK"), s.board, "flop");
     EXPECT_EQ(turns.size(), 49u);
     int river_nodes = 0;
@@ -417,7 +466,7 @@ static void checkFlopRoot(bool iso) {
 }
 
 TEST(EvOutput, flop_root_keeps_evs_one_chance_card_deep) {
-    checkFlopRoot(false);
+    checkFlopRoot(false, kCDHS);
 }
 
 // Known bug, not caused by the EV change: with isomorphism on, the turn EVs
@@ -428,5 +477,11 @@ TEST(EvOutput, flop_root_keeps_evs_one_chance_card_deep) {
 // is at index 0 (KdKc). PCfrSolver::chanceUtility does the same swap during
 // training, so turn strategies are affected too. Enable once fixed.
 TEST(EvOutput, DISABLED_flop_root_with_isomorphism) {
-    checkFlopRoot(true);
+    checkFlopRoot(true, kCDHS);
+}
+
+// With isomorphism and an h,s,d,c deck, this used to crash with bad_alloc
+// in BestResponse before training started.
+TEST(EvOutput, DISABLED_flop_root_with_isomorphism_hsdc) {
+    checkFlopRoot(true, kHSDC);
 }

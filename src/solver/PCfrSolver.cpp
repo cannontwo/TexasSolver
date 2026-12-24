@@ -244,7 +244,11 @@ PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<
     }
     //vector<vector<vector<float>>> arr_new_reach_probs = vector<vector<vector<float>>>(node->getCards().size());
 
-    vector<vector<float>> results(node->getCards().size());
+    // Indexed by card number (Card::getCardInt), not position in the deck:
+    // an isomorphic card's source is found by adding a suit offset to the
+    // card number, which only works if suits are in c,d,h,s order, as card
+    // numbers are and deck positions may not be.
+    vector<vector<float>> results(52);
     //fill(results.begin(),results.end(),nullptr);
 
     vector<float> multiplier;
@@ -347,11 +351,11 @@ PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<
             throw runtime_error(fmt::format("deal out of range : {} ",deal));
         }
         if(this->distributing_task && node->getRound() == this->split_round) {
-            results[one_card->getNumberInDeckInt()] = vector<float>(this->ranges[player].size());
+            results[one_card->getCardInt()] = vector<float>(this->ranges[player].size());
             //TaskParams taskParams = TaskParams();
         }else {
             vector<float> child_utility = this->cfr(player, one_child, new_reach_probs, iter, new_board_long, new_deal);
-            results[one_card->getNumberInDeckInt()] = child_utility;
+            results[one_card->getCardInt()] = child_utility;
         }
     }
 
@@ -365,10 +369,10 @@ PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<
 #ifdef DEBUG
             if(rank2 < 0) throw runtime_error("rank error");
 #endif
-            child_utility = results[one_card->getNumberInDeckInt() + offset];
+            child_utility = results[one_card->getCardInt() + offset];
             exchange_color(child_utility,this->pcm.getPreflopCards(player),rank1,rank2);
         }else{
-            child_utility = results[one_card->getNumberInDeckInt()];
+            child_utility = results[one_card->getCardInt()];
         }
         if(child_utility.empty())
             continue;

@@ -123,7 +123,9 @@ BestResponse::chanceBestReponse(shared_ptr<ChanceNode> node, int player,const ve
     vector<vector<vector<float>>> best_respond_arr_new_reach_probs = vector<vector<vector<float>>>(node->getCards().size());
     // 遍历每一种发牌的可能性
 
-    vector<vector<float>> results(node->getCards().size());
+    // Indexed by card number (Card::getCardInt), not position in the deck;
+    // see PCfrSolver::chanceUtility.
+    vector<vector<float>> results(52);
 
     #pragma omp parallel for
     for(int card = 0;card < node->getCards().size();card ++) {
@@ -191,7 +193,7 @@ BestResponse::chanceBestReponse(shared_ptr<ChanceNode> node, int player,const ve
             throw runtime_error(fmt::format("deal out of range : {} ",deal));
         }
         vector<float> child_utility = this->bestResponse(one_child, player, new_reach_probs, new_board_long,new_deal);
-        results[one_card.getNumberInDeckInt()] = child_utility;
+        results[one_card.getCardInt()] = child_utility;
     }
 
     for(int card = 0;card < node->getCards().size();card ++) {
@@ -205,10 +207,10 @@ BestResponse::chanceBestReponse(shared_ptr<ChanceNode> node, int player,const ve
             if(rank2 < 0) throw runtime_error("rank error");
 #endif
             // TODO 这里需要调换一下颜色,根据offset
-            child_utility = results[one_card->getNumberInDeckInt() + offset];
+            child_utility = results[one_card->getCardInt() + offset];
             exchange_color(child_utility,private_combos[player],rank1,rank2);
         }else{
-            child_utility = results[one_card->getNumberInDeckInt()];
+            child_utility = results[one_card->getCardInt()];
         }
 
         if(child_utility.empty())
