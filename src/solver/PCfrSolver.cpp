@@ -711,8 +711,11 @@ void PCfrSolver::findGameSpecificIsomorphisms() {
             }
         }
     }
+    // River isomorphisms after each turn card. The turn card gets its own bits: a suit that got a rank on the flop
+    // and one that got the same rank on the turn look alike on the board, but their combos were played differently
+    // on the flop, so their reach differs and they can't stand in for each other.
     for(int deal = 0;deal < this->deck.getCards().size();deal ++) {
-        uint16_t color_hash[4];
+        uint32_t color_hash[4];
         for(int i = 0;i < 4;i ++)color_hash[i] = 0;
         // chance node isomorphisms
         for (Card one_card:board_cards) {
@@ -723,7 +726,7 @@ void PCfrSolver::findGameSpecificIsomorphisms() {
         Card one_card = this->deck.getCards()[deal];
         int rankind = one_card.getCardInt() % 4;
         int suitind = one_card.getCardInt() / 4;
-        color_hash[rankind] = color_hash[rankind] | (1 << suitind);
+        color_hash[rankind] = color_hash[rankind] | (1 << (suitind + 16));
         for (int i = 0; i < 4; i++) {
             this->color_iso_offset[deal + 1][i] = 0;
             for (int j = 0; j < i; j++) {
