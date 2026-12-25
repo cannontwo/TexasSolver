@@ -44,7 +44,11 @@ public:
             int threads
             );
     void dump_strategy(string dump_file,int dump_rounds);
+    // Lock a first-street node for the next train(). Needs a tree; building a new tree clears the locks.
+    // path and hands are described in tools/NodeLock.h.
+    void lock_node(string path,string hands);
 private:
+    vector<NodeLock> locks;
     shared_ptr<Dic5Compairer> compairer;
     Deck deck;
     shared_ptr<GameTree> game_tree;

@@ -44,6 +44,7 @@ const vector<float> DiscountedCfrTrainable::getAverageStrategy() {
             }
         }
     }
+    this->applyLock(average_strategy);
     return average_strategy;
 }
 
@@ -77,6 +78,7 @@ const vector<float> DiscountedCfrTrainable::getcurrentStrategyNoCache() {
             }
         }
     }
+    this->applyLock(current_strategy);
     return current_strategy;
 }
 

@@ -71,6 +71,8 @@ struct TaskParams{
     int deal;
 };
 
+#include "tools/NodeLock.h"
+
 class PCfrSolver:public Solver {
 public:
     bool ev_mode = false;
@@ -93,6 +95,9 @@ public:
     );
     void train() override;
     json dumps(bool with_status,int depth);
+    // Fix the strategy of some or all hands at one node. Call before train(). See tools/NodeLock.h.
+    void lockNode(const NodeLock& lock);
+    bool usesIsomorphism() const { return use_isomorphism; }
 private:
     vector<vector<PrivateCards>> ranges;
     vector<PrivateCards> range1;

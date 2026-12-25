@@ -3,6 +3,7 @@
 //
 
 #include "solver/BestResponse.h"
+#include <limits>
 //#define DEBUG;
 
 BestResponse::BestResponse(vector<vector<PrivateCards>> &private_combos, int player_number,
@@ -233,9 +234,24 @@ BestResponse::actionBestResponse(shared_ptr<ActionNode> node, int player, const 
         // 这里可以当成"player"做决定的时候，action prob是0-1分布，因为需要使用最好的策略去expliot对方，最好的策略一定是ont-hot的
         vector<float> my_exploitability = vector<float>(reach_probs[player].size());
 
+        // Locked hands can't pick their best action. With a fixed strategy they get the average over it, and with
+        // banned actions they get the best of the others.
+        shared_ptr<Trainable> own_trainable = node->getTrainable(deal,false);
+        bool has_lock = own_trainable != nullptr && !own_trainable->locked.empty();
+        vector<float> locked_payoffs(has_lock ? player_hands[player] : 0);
+        for(size_t i = 0;i < locked_payoffs.size();i ++)
+            if(own_trainable->locked[i] == Trainable::BANNED) locked_payoffs[i] = -numeric_limits<float>::infinity();
+        int action_ind = 0;
+
         bool first_action_flag = true;
         for(shared_ptr<GameTreeNode> one_node:node->getChildrens()){
             const vector<float>& node_ev = this->bestResponse(one_node,player,reach_probs,board,deal);
+            for(size_t i = 0;i < locked_payoffs.size();i ++) {
+                float weight = own_trainable->lock_strategy[action_ind * locked_payoffs.size() + i];
+                if(own_trainable->locked[i] == Trainable::FIXED) locked_payoffs[i] += weight * node_ev[i];
+                else if(weight > 0) locked_payoffs[i] = max(locked_payoffs[i],node_ev[i]);
+            }
+            action_ind ++;
             if(first_action_flag){
                 my_exploitability.assign(node_ev.begin(),node_ev.end());
                 first_action_flag = false;
@@ -250,6 +266,8 @@ BestResponse::actionBestResponse(shared_ptr<ActionNode> node, int player, const 
             node->printHistory();
             //cout << (Arrays.toString(my_exploitability));
         }
+        for(size_t i = 0;i < locked_payoffs.size();i ++)
+            if(own_trainable->locked[i]) my_exploitability[i] = locked_payoffs[i];
         return my_exploitability;
     }else{
         // 如果是别人做决定，那么就按照别人的策略加权算出一个 ev

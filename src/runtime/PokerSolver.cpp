@@ -18,6 +18,7 @@ PokerSolver::PokerSolver(string ranks, string suits, string compairer_file,int c
 void PokerSolver::load_game_tree(string game_tree_file) {
     shared_ptr<GameTree> game_tree = make_shared<GameTree>(game_tree_file,this->deck);
     this->game_tree = game_tree;
+    this->locks.clear();
 }
 
 void PokerSolver::build_game_tree(
@@ -45,6 +46,7 @@ void PokerSolver::build_game_tree(
             allin_threshold
     );
     this->game_tree = game_tree;
+    this->locks.clear();
 }
 
 void PokerSolver::train(string p1_range, string p2_range, string boards, string log_file, int iteration_number,
@@ -70,10 +72,9 @@ void PokerSolver::train(string p1_range, string p2_range, string boards, string 
              << "would produce corrupted results." << endl;
         use_isomorphism = false;
     }
-    this->last_run_used_isomorphism = use_isomorphism;
 
     string logfile_name = log_file;
-    this->solver = make_shared<PCfrSolver>(
+    shared_ptr<PCfrSolver> solver = make_shared<PCfrSolver>(
             game_tree
             , player1Range
             , player2Range
@@ -91,7 +92,17 @@ void PokerSolver::train(string p1_range, string p2_range, string boards, string 
             , use_isomorphism
             , threads
     );
+    for(const NodeLock& lock:this->locks) solver->lockNode(lock);
+    this->last_run_used_isomorphism = solver->usesIsomorphism();
+    this->solver = solver;
     this->solver->train();
+}
+
+void PokerSolver::lock_node(string path,string hands) {
+    if(this->game_tree == nullptr) throw runtime_error("lock: build the tree first");
+    NodeLock lock(path,hands);
+    lock.findNode(this->game_tree->getRoot()); // report a bad path now, not when the solve starts
+    this->locks.push_back(lock);
 }
 
 void PokerSolver::dump_strategy(string dump_file,int dump_rounds) {

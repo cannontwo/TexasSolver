@@ -91,6 +91,12 @@ void CommandLineTool::processCommand(string input) {
     vector<string> contents;
     split(input,' ',contents);
     if(contents.size() == 0) contents = {input};
+    if(contents[0] == "lock_node"){
+        // lock_node CHECK/BET18 AA,99=RAISE86:1;KQs=CALL:0.7|FOLD:0.3;*=FOLD:1
+        if(contents.size() != 3)throw runtime_error(fmt::format("lock_node needs a path and hands: {}",input));
+        this->ps.lock_node(contents[1],contents[2]);
+        return;
+    }
     if(contents.size() > 2 || contents.size() < 1)throw runtime_error(fmt::format("command not valid: {}",input));
     string command = contents[0];
     string paramstr = contents.size() == 1 ? "" : contents[1];

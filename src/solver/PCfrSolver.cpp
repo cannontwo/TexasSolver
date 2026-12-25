@@ -739,6 +739,41 @@ void PCfrSolver::findGameSpecificIsomorphisms() {
     }
 }
 
+void PCfrSolver::lockNode(const NodeLock& lock) {
+    shared_ptr<ActionNode> node = lock.findNode(this->tree->getRoot());
+    vector<PrivateCards>& hands = this->ranges[node->getPlayer()];
+    shared_ptr<Trainable> trainable = node->getTrainable(0);
+    if(!trainable->locked.empty()) throw runtime_error(fmt::format("lock: {} is locked twice",lock.path));
+    vector<char> locked;
+    vector<float> strategy;
+    lock.resolve(node,hands,locked,strategy);
+
+    // Isomorphism swaps suits that look the same on the board. A lock that treats those suits differently breaks that.
+    if(this->use_isomorphism) {
+        vector<vector<int>> board_ranks(4);
+        for(int card:this->initial_board) board_ranks[card % 4].push_back(card / 4);
+        for(vector<int>& ranks:board_ranks) sort(ranks.begin(),ranks.end());
+        size_t n = hands.size();
+        for(int s1 = 0;s1 < 4;s1 ++) for(int s2 = s1 + 1;s2 < 4;s2 ++) {
+            if(board_ranks[s1] != board_ranks[s2]) continue;
+            vector<char> swapped_locked(locked);
+            exchange_color(swapped_locked,hands,s1,s2);
+            if(swapped_locked != locked) this->use_isomorphism = false;
+            for(size_t a = 0;a < strategy.size() / n;a ++) {
+                vector<float> one(strategy.begin() + a * n,strategy.begin() + (a + 1) * n);
+                vector<float> swapped(one);
+                exchange_color(swapped,hands,s1,s2);
+                if(swapped != one) this->use_isomorphism = false;
+            }
+        }
+        if(!this->use_isomorphism)
+            cerr << "Warning: the lock at " << lock.path << " treats equivalent suits differently; "
+                 << "disabling suit isomorphism for this solve." << endl;
+    }
+    trainable->locked = locked;
+    trainable->lock_strategy = strategy;
+}
+
 void PCfrSolver::purnTree() {
     // TODO how to purn the tree, use wramup to start training in memory-save mode, and switch to purn tree directly to both save memory and speedup
 }
@@ -893,6 +928,12 @@ void PCfrSolver::reConvertJson(const shared_ptr<GameTreeNode>& node,json& strate
 
             }
             PCfrSolver::filterColliding((*retval)["strategy"],current_board_long);
+            if(!trainable->locked.empty()) {
+                vector<string> names;
+                for(size_t i = 0;i < trainable->locked.size();i ++)
+                    if(trainable->locked[i]) names.push_back(this->ranges[one_node->getPlayer()][i].toString());
+                (*retval)["locked"] = names;
+            }
             if(!trainable->evs.empty()) {
                 json ev_map; const vector<PrivateCards>& hands = this->ranges[one_node->getPlayer()];
                 for(size_t i = 0;i < hands.size();i ++) {
