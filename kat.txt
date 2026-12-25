@@ -1,0 +1,16 @@
+set_pot 100
+set_effective_stack 100
+set_board 2c,2d,7h,8s,3s
+set_range_ip AA,QJo
+set_range_oop KK
+set_bet_sizes ip,river,bet,100
+set_bet_sizes oop,river,bet,100
+set_allin_threshold 0.67
+build_tree
+set_thread_num 2
+set_accuracy 0.2
+set_max_iteration 500
+set_print_interval 50
+set_use_isomorphism 1
+start_solve
+set_dump_rounds 1
